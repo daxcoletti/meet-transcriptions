@@ -66,6 +66,11 @@ STRINGS = {
         "es": "{name}: transcripción generada. Clic acá para abrirla.",
         "en": "{name}: transcript generated. Click here to open it.",
     },
+    "notify.issue.credit": {"es": "⚠️ {names}: sin saldo.", "en": "⚠️ {names}: out of credit."},
+    "notify.issue.auth": {
+        "es": "⚠️ {names}: clave rechazada o sin permiso.",
+        "en": "⚠️ {names}: key rejected or missing permission.",
+    },
     "notify.fail.title": {"es": "Transcripción fallida", "en": "Transcription failed"},
     "notify.fail.body": {
         "es": "{name}: no se pudo procesar (ver actividad).",
@@ -376,8 +381,8 @@ STRINGS = {
     "set.folder": {"es": "Carpeta vigilada:", "en": "Watched folder:"},
     "set.lang_speechmatics": {"es": "Idioma (Speechmatics):", "en": "Language (Speechmatics):"},
     "set.lang_speechmatics_tip": {
-        "es": "Speechmatics no detecta idioma automáticamente: transcribe con un idioma fijo por trabajo.",
-        "en": "Speechmatics does not auto-detect language: it transcribes with a fixed language per job.",
+        "es": "Speechmatics no detecta idioma automáticamente: transcribe con el que elijas acá. «es+en» entiende castellano e inglés mezclados.",
+        "en": "Speechmatics does not auto-detect language: it transcribes with the one you pick here. “es+en” understands mixed Spanish and English.",
     },
     "set.ui_lang": {"es": "Idioma de la interfaz:", "en": "Interface language:"},
     "set.autostart": {"es": "Iniciar al encender el equipo", "en": "Start when the computer starts"},

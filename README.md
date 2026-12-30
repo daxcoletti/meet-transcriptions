@@ -103,7 +103,7 @@ El idioma de la minuta se detecta automáticamente con `langdetect`.
   - [Deepgram](https://console.deepgram.com/) (transcripción + diarización)
   - [AssemblyAI](https://www.assemblyai.com/) (transcripción + diarización)
   - [ElevenLabs](https://elevenlabs.io/) (Scribe — transcripción + diarización)
-  - [Speechmatics](https://www.speechmatics.com/) (transcripción + diarización; idioma fijo por job, ver `SPEECHMATICS_LANG`)
+  - [Speechmatics](https://www.speechmatics.com/) (transcripción + diarización; el idioma se elige en la configuración; por defecto, castellano e inglés mezclados)
 - Opcional para la minuta: [Google Gemini](https://aistudio.google.com/) (1M de contexto; primario si está presente)
 
 ## Instalación — App de escritorio

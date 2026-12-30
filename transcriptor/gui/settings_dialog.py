@@ -36,7 +36,7 @@ from ..i18n import tr
 from .ffmpeg_widget import FFmpegStatusWidget
 from .keys_form import KeysForm
 
-SPEECHMATICS_LANGS = ["en", "es", "pt", "fr", "de", "it"]
+SPEECHMATICS_LANGS = ["es+en", "en", "es", "pt", "fr", "de", "it"]
 UI_LANGS = [("auto", None), ("es", "Español"), ("en", "English")]
 
 

@@ -192,6 +192,7 @@ class TrayApp:
         self.tray.activated.connect(self._on_tray_activated)
         # Notificaciones accionables: clic en el globo → acción asociada
         self._notify_action = None
+        self._issues_shown = {}  # (provider, issue) -> date last shown
         self.tray.messageClicked.connect(self._on_message_clicked)
         self.tray.show()
 
@@ -579,16 +580,34 @@ class TrayApp:
         self._quit()  # el instalador reemplaza los archivos y reabre la app
 
     # --- Notificaciones ---
+    def _account_issues_text(self):
+        """Providers out of credit or with a rejected key, once a day each.
+
+        Goes inside the "done" balloon: two balloons in a row overwrite each other.
+        """
+        today = time.strftime("%Y-%m-%d")
+        by_reason = {}
+        for provider, reason in engine.pop_account_issues().items():
+            if self._issues_shown.get((provider, reason)) == today:
+                continue
+            self._issues_shown[(provider, reason)] = today
+            by_reason.setdefault(reason, []).append(provider.capitalize())
+        return "".join(
+            "\n" + tr(f"notify.issue.{reason}", names=", ".join(sorted(names)))
+            for reason, names in sorted(by_reason.items())
+        )
+
     def _notify_done(self, name, status):
         # Fin de la actividad: apagar el spinner y volver al badge de keys.
         self._busy = None
         self._spin_timer.stop()
         self._update_tray_status()
         stem = Path(name).stem
+        issues = self._account_issues_text()
         if status == "ok":
             self._notify(
                 tr("notify.done.title"),
-                tr("notify.done.body", name=name),
+                tr("notify.done.body", name=name) + issues,
                 QSystemTrayIcon.Information,
                 10000,
                 action=lambda: self._open_in_folder(
@@ -606,7 +625,7 @@ class TrayApp:
         else:
             self._notify(
                 tr("notify.fail.title"),
-                tr("notify.fail.body", name=name),
+                tr("notify.fail.body", name=name) + issues,
                 QSystemTrayIcon.Warning,
                 8000,
                 action=self._show_log,

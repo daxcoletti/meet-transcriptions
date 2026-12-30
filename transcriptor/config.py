@@ -47,7 +47,7 @@ VALID_EXTENSIONS = [".mp3", ".wav", ".m4a", ".mkv", ".mp4", ".ogg"]
 _DEFAULTS = {
     "audios_dir": str(Path.home() / "Audios"),
     "api_keys": {},
-    "speechmatics_lang": "en",
+    "speechmatics_lang": "es+en",  # bilingual Spanish-English
     "ffmpeg_path": "",  # vacío = autodetectar (PATH o descarga propia)
     "language": "auto",  # idioma de la interfaz: "auto" | "es" | "en"
     # Grabación de pantalla integrada
@@ -102,7 +102,7 @@ class Config:
 
     @property
     def speechmatics_lang(self):
-        return self.data.get("speechmatics_lang", "en")
+        return self.data.get("speechmatics_lang", "es+en")
 
     @property
     def ffmpeg_path(self):

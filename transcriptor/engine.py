@@ -133,8 +133,9 @@ ASSEMBLYAI_API_KEY = None
 ELEVENLABS_API_KEY = None
 SPEECHMATICS_API_KEY = None
 
-# Speechmatics no hace code-switching: transcribe con un idioma fijo por job.
-SPEECHMATICS_LANG = "en"
+# Speechmatics does not detect the language: each job needs one. "es+en" uses its
+# bilingual Spanish-English model (see _speechmatics_language).
+SPEECHMATICS_LANG = "es+en"
 
 FFMPEG = None  # ruta al binario, resuelta en configure()
 
@@ -286,6 +287,45 @@ def _is_no_audio_error(stderr_text):
     return "does not contain any stream" in (stderr_text or "")
 
 
+# Providers with an account problem (out of credit / key rejected) since the last
+# pop_account_issues(). The GUI reports them: another provider ends up doing the
+# job, so otherwise nobody would notice.
+_ACCOUNT_ISSUES = {}
+_LAST_ERROR = ""
+
+
+def pop_account_issues():
+    """Returns {provider: "credit" | "auth"} and clears the list."""
+    issues = dict(_ACCOUNT_ISSUES)
+    _ACCOUNT_ISSUES.clear()
+    return issues
+
+
+def _http_fail(provider, res):
+    """Records why a request failed. Returns None (= the provider failed)."""
+    global _LAST_ERROR
+    body = " ".join((res.text or "").split())[:200]
+    _LAST_ERROR = f"HTTP {res.status_code} {body}"
+    low = body.lower()
+    if res.status_code == 402 or any(
+        w in low for w in ("credit", "balance", "quota", "top up", "payment")
+    ):
+        _ACCOUNT_ISSUES[provider] = "credit"
+    elif res.status_code in (401, 403):
+        _ACCOUNT_ISSUES[provider] = "auth"
+    return None
+
+
+def _error_suffix():
+    return f" {_LAST_ERROR}" if _LAST_ERROR else ""
+
+
+def _speechmatics_language():
+    if SPEECHMATICS_LANG == "es+en":
+        return {"language": "es", "domain": "bilingual-en"}
+    return {"language": SPEECHMATICS_LANG}
+
+
 def transcribe_with_provider(file_path, provider, diarize=False, offset_sec=0):
     """Intenta transcribir un segmento con un proveedor específico.
 
@@ -294,6 +334,8 @@ def transcribe_with_provider(file_path, provider, diarize=False, offset_sec=0):
     En caso contrario (o si falla la diarización) devuelve el texto plano (str)
     o None si hubo un error total.
     """
+    global _LAST_ERROR
+    _LAST_ERROR = ""
     try:
         if provider == "groq":
             url = "https://api.groq.com/openai/v1/audio/transcriptions"
@@ -307,7 +349,9 @@ def transcribe_with_provider(file_path, provider, diarize=False, offset_sec=0):
                 )
                 if res.status_code == 429:
                     return "RATE_LIMIT"
-                return res.json().get("text") if res.status_code == 200 else None
+                if res.status_code != 200:
+                    return _http_fail(provider, res)
+                return res.json().get("text")
 
         elif provider == "cloudflare":
             return _transcribe_cloudflare(file_path)
@@ -320,11 +364,13 @@ def transcribe_with_provider(file_path, provider, diarize=False, offset_sec=0):
                 up = requests.post(
                     "https://api.gladia.io/v2/upload",
                     headers=headers,
-                    files={"audio": f},
+                    # Explicit content type: without it Gladia answers 400
+                    # "Missing audio file".
+                    files={"audio": (Path(file_path).name, f, "audio/mpeg")},
                     timeout=120,
                 )
             if up.status_code != 200:
-                return None
+                return _http_fail(provider, up)
             audio_url = up.json().get("audio_url")
             if not audio_url:
                 return None
@@ -347,7 +393,7 @@ def transcribe_with_provider(file_path, provider, diarize=False, offset_sec=0):
                 timeout=60,
             )
             if res.status_code not in (200, 201):
-                return None
+                return _http_fail(provider, res)
             res_url = res.json().get("result_url")
             if not res_url:
                 return None
@@ -400,7 +446,7 @@ def transcribe_with_provider(file_path, provider, diarize=False, offset_sec=0):
                 res = requests.post(url, headers=headers, data=f, timeout=60)
 
             if res.status_code != 200:
-                return None
+                return _http_fail(provider, res)
 
             data = res.json()
             alternatives = data.get("results", {}).get("channels", [{}])[0].get("alternatives", [{}])[0]
@@ -435,7 +481,7 @@ def transcribe_with_provider(file_path, provider, diarize=False, offset_sec=0):
                     timeout=120,
                 )
             if up.status_code != 200:
-                return None
+                return _http_fail(provider, up)
             audio_url = up.json().get("upload_url")
             if not audio_url:
                 return None
@@ -454,7 +500,7 @@ def transcribe_with_provider(file_path, provider, diarize=False, offset_sec=0):
                 timeout=60,
             )
             if res.status_code not in (200, 201):
-                return None
+                return _http_fail(provider, res)
             tid = res.json().get("id")
             if not tid:
                 return None
@@ -503,7 +549,7 @@ def transcribe_with_provider(file_path, provider, diarize=False, offset_sec=0):
             if res.status_code == 429:
                 return "RATE_LIMIT"
             if res.status_code != 200:
-                return None
+                return _http_fail(provider, res)
             payload = res.json()
 
             if diarize:
@@ -549,7 +595,7 @@ def transcribe_with_provider(file_path, provider, diarize=False, offset_sec=0):
             config = {
                 "type": "transcription",
                 "transcription_config": {
-                    "language": SPEECHMATICS_LANG,
+                    **_speechmatics_language(),
                     "operating_point": "enhanced",
                 },
             }
@@ -568,7 +614,7 @@ def transcribe_with_provider(file_path, provider, diarize=False, offset_sec=0):
             if sub.status_code == 429:
                 return "RATE_LIMIT"
             if sub.status_code not in (200, 201):
-                return None
+                return _http_fail(provider, sub)
             job_id = sub.json().get("id")
             if not job_id:
                 return None
@@ -594,14 +640,15 @@ def transcribe_with_provider(file_path, provider, diarize=False, offset_sec=0):
                     f"{status_url}/transcript",
                     headers=headers, params={"format": "txt"}, timeout=60,
                 )
-                return tr.text if tr.status_code == 200 else None
+                tr.encoding = "utf-8"  # sent without charset; requests assumes latin-1
+                return tr.text if tr.status_code == 200 else _http_fail(provider, tr)
 
             tr = requests.get(
                 f"{status_url}/transcript",
                 headers=headers, params={"format": "json-v2"}, timeout=60,
             )
             if tr.status_code != 200:
-                return None
+                return _http_fail(provider, tr)
             results = tr.json().get("results", [])
 
             # json-v2 da items por palabra/puntuación con speaker "S1","S2";
@@ -637,7 +684,8 @@ def transcribe_with_provider(file_path, provider, diarize=False, offset_sec=0):
                 if u["text"].strip()
             ]
 
-    except Exception:
+    except Exception as exc:
+        _LAST_ERROR = f"{type(exc).__name__}: {exc}"[:200]
         return None
     return None
 
@@ -673,7 +721,7 @@ def _transcribe_cloudflare(file_path):
     if res.status_code == 429 or "4006" in res.text or "free allocation" in res.text.lower():
         return "RATE_LIMIT"
     if res.status_code != 200:
-        return None
+        return _http_fail("cloudflare", res)
     return ((res.json().get("result") or {}).get("text") or "").strip() or None
 
 
@@ -823,10 +871,10 @@ def process_file(file_path):
                     break
                 log(
                     f"\n{YELLOW}⚠️ Diarización con {p_name.upper()} falló en "
-                    f"segmento {idx + 1}/{len(segments)}.{RESET}"
+                    f"segmento {idx + 1}/{len(segments)}.{_error_suffix()}{RESET}"
                 )
                 PROGRESS.warn(
-                    f"diarización con {p_name} falló en segmento {idx + 1}/{len(segments)}"
+                    f"diarización con {p_name} falló en segmento {idx + 1}/{len(segments)}{_error_suffix()}"
                 )
 
             if segment_utterances is not None:
@@ -872,7 +920,7 @@ def process_file(file_path):
                     segment_text = result
                     break
                 else:
-                    log(f"\n{RED}❌ {p_name.upper()} falló.{RESET}")
+                    log(f"\n{RED}❌ {p_name.upper()} falló.{_error_suffix()}{RESET}")
                     PROGRESS.warn(f"{p_name} falló en segmento {idx + 1}")
 
             if segment_text:
